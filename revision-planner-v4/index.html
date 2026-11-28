@@ -1,0 +1,966 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Revision</title>
+<style>
+  :root {
+    --bg: #0e0e11;
+    --pane: #121216;
+    --surface: #17171c;
+    --hover: #1e1e25;
+    --active: #23232c;
+    --line: #24242c;
+    --line-strong: #32323d;
+    --ink: #ededf0;
+    --muted: #8e8e98;
+    --faint: #55555e;
+    --pass: #4ade80;
+    --pass-line: #1f4d32;
+    --shaky: #fbbf24;
+    --shaky-line: #594214;
+    --blank: #f87171;
+    --blank-line: #5c2020;
+    --warn-bg: #221b0f;
+    --warn-line: #473618;
+    --warn-ink: #f3c86a;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    height: 100%;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+  }
+
+  /* Subtle dark scrollbars */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: #2a2a33; border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: #3b3b47; }
+
+  /* Full-viewport 3-pane desktop shell */
+  .shell {
+    display: grid;
+    grid-template-columns: 256px minmax(0, 1fr) 356px;
+    height: 100vh;
+    width: 100vw;
+  }
+
+  /* ================= LEFT RAIL (TIMELINE) ================= */
+  .rail {
+    background: var(--pane);
+    border-right: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .rail-head {
+    padding: 18px 16px 14px;
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .brand-title {
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+  .countdown {
+    font-size: 12px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .rail-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px;
+  }
+  .day-pill {
+    display: grid;
+    grid-template-columns: 92px 1fr auto;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 12.5px;
+    color: var(--muted);
+    transition: background 0.1s, color 0.1s;
+    user-select: none;
+  }
+  .day-pill:hover { background: var(--hover); color: var(--ink); }
+  .day-pill.selected { background: var(--active); color: var(--ink); font-weight: 500; }
+  .day-pill.off { color: var(--faint); }
+  .day-pill.is-today .day-pill-date::after {
+    content: "";
+    display: inline-block;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--ink);
+    margin-left: 6px;
+    vertical-align: middle;
+  }
+  .day-pill-date { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .day-pill-dots { display: flex; align-items: center; gap: 4px; flex-wrap: nowrap; overflow: hidden; }
+  .mini-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+  .mini-dot.done { opacity: 0.25; }
+  .day-pill-rec { font-size: 11px; color: var(--faint); font-variant-numeric: tabular-nums; }
+  .day-pill.selected .day-pill-rec { color: var(--muted); }
+
+  .rail-foot {
+    padding: 12px 16px;
+    border-top: 1px solid var(--line);
+    font-size: 12px;
+    color: var(--muted);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .rail-foot-links {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+
+  /* ================= CENTER WORKSPACE ================= */
+  .main {
+    background: var(--bg);
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .main-head {
+    padding: 18px 28px 14px;
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-shrink: 0;
+  }
+  .day-title { font-size: 20px; font-weight: 600; letter-spacing: -0.02em; }
+  .day-sub { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+  .nav-controls { display: flex; align-items: center; gap: 6px; }
+  .btn {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    color: var(--ink);
+    height: 30px;
+    min-width: 30px;
+    padding: 0 10px;
+    font: inherit;
+    font-size: 12.5px;
+    cursor: pointer;
+    transition: background 0.1s, border-color 0.1s;
+  }
+  .btn:hover { background: var(--hover); border-color: var(--line-strong); }
+
+  .main-scroll {
+    flex: 1;
+    overflow-y: auto;
+    padding: 24px 28px 48px;
+  }
+
+  .notice {
+    background: var(--warn-bg);
+    border: 1px solid var(--warn-line);
+    color: var(--warn-ink);
+    border-radius: 8px;
+    padding: 10px 14px;
+    font-size: 13px;
+    margin-bottom: 22px;
+  }
+  .notice code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+
+  section { margin-bottom: 28px; }
+  .sec-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    font-size: 11.5px;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+    margin-bottom: 10px;
+  }
+  .list {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    overflow: hidden;
+  }
+  .row { border-bottom: 1px solid var(--line); }
+  .row:last-child { border-bottom: none; }
+  .row-main {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 13px 16px;
+    cursor: pointer;
+    transition: background 0.1s;
+  }
+  .row-main:hover { background: var(--hover); }
+  .check {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    border: 1.5px solid #454552;
+    background: none;
+    cursor: pointer;
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+    color: var(--bg);
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .check:hover { border-color: var(--ink); }
+  .check.done { background: var(--ink); border-color: var(--ink); }
+  .dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+  .row-body { flex: 1; min-width: 0; }
+  .row-title { font-size: 14px; font-weight: 500; }
+  .row.is-done .row-title { color: var(--faint); text-decoration: line-through; }
+  .row-meta { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .row-meta .carry { color: var(--shaky); font-weight: 500; }
+  .row-time {
+    font-size: 12px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  /* Inline expanded detail (progressive disclosure) */
+  .row-detail {
+    display: none;
+    padding: 0 16px 16px 48px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .row.open .row-detail { display: block; }
+  .task-text { color: #d4d4dc; margin-bottom: 10px; line-height: 1.55; }
+  .notes {
+    width: 100%;
+    min-height: 74px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    font: inherit;
+    font-size: 13px;
+    color: var(--ink);
+    background: var(--bg);
+    resize: vertical;
+  }
+  .notes:focus { outline: none; border-color: var(--line-strong); }
+  .notes::placeholder { color: var(--faint); }
+  .inline-tools {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-top: 10px;
+    font-size: 12px;
+  }
+  .text-link {
+    background: none;
+    border: none;
+    font: inherit;
+    font-size: 12px;
+    color: var(--muted);
+    cursor: pointer;
+    padding: 0;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .text-link:hover { color: var(--ink); }
+
+  .empty { padding: 18px 16px; font-size: 13px; color: var(--muted); }
+  .row-foot {
+    padding: 10px 16px;
+    border-top: 1px solid var(--line);
+    background: var(--pane);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  /* ================= RIGHT PANE (RECALL & MODULES) ================= */
+  .side {
+    background: var(--pane);
+    border-left: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .side-scroll {
+    flex: 1;
+    overflow-y: auto;
+    padding: 20px 18px 28px;
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+  }
+  .recall-card {
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+  .recall-card:last-child { border-bottom: none; }
+  .recall-top {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .recall-title { font-size: 13.5px; font-weight: 500; flex: 1; }
+  .stage-tag { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .recall-bottom {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .recall-actions { display: flex; gap: 5px; }
+  .rate {
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    height: 28px;
+    padding: 0 9px;
+    font: inherit;
+    font-size: 12px;
+    color: var(--muted);
+    cursor: pointer;
+    transition: border-color 0.1s, color 0.1s;
+  }
+  .rate.pass:hover { border-color: var(--pass-line); color: var(--pass); }
+  .rate.shaky:hover { border-color: var(--shaky-line); color: var(--shaky); }
+  .rate.blank:hover { border-color: var(--blank-line); color: var(--blank); }
+
+  /* Quiet module progress lines */
+  .mod-list { display: flex; flex-direction: column; gap: 11px; }
+  .mod-row { display: flex; flex-direction: column; gap: 5px; }
+  .mod-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12.5px;
+  }
+  .mod-name { display: flex; align-items: center; gap: 7px; color: var(--ink); }
+  .mod-stat { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .bar-track {
+    height: 3px;
+    background: var(--line);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+  .bar-fill { height: 100%; border-radius: 2px; transition: width 0.2s; }
+
+  .error-box {
+    margin: 32px;
+    background: #291518;
+    border: 1px solid #5c2020;
+    color: #fca5a5;
+    padding: 16px;
+    border-radius: 8px;
+    font-size: 14px;
+  }
+
+  /* Responsive stacking for narrow windows */
+  @media (max-width: 1060px) {
+    html, body { overflow: auto; }
+    .shell {
+      grid-template-columns: 230px minmax(0, 1fr);
+      height: auto;
+      min-height: 100vh;
+    }
+    .rail { position: sticky; top: 0; height: 100vh; }
+    .main, .side { overflow: visible; }
+    .side { grid-column: 2; border-left: none; border-top: 1px solid var(--line); }
+  }
+  @media (max-width: 720px) {
+    .shell { grid-template-columns: 1fr; }
+    .rail { position: static; height: auto; max-height: 240px; border-right: none; border-bottom: 1px solid var(--line); }
+    .side { grid-column: 1; }
+  }
+</style>
+</head>
+<body>
+<div class="shell" id="shell">
+  <aside class="rail">
+    <div class="rail-head">
+      <div>
+        <div class="brand-title">Revision</div>
+        <div class="countdown" id="countdown"></div>
+      </div>
+      <button class="btn" id="today-btn" onclick="jumpToToday()" style="display:none">Today</button>
+    </div>
+    <div class="rail-list" id="rail-list"></div>
+    <div class="rail-foot">
+      <div id="status-line"></div>
+      <div class="rail-foot-links">
+        <button class="text-link" id="undo-btn" onclick="undoLast()" style="display:none">Undo</button>
+        <button class="text-link" onclick="exportBackup()">Backup</button>
+        <button class="text-link" onclick="document.getElementById('importFile').click()">Restore</button>
+        <input type="file" id="importFile" accept=".json" style="display:none" onchange="importBackup(event)">
+      </div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="main-head" id="main-head"></div>
+    <div class="main-scroll" id="main-body"></div>
+  </main>
+
+  <aside class="side">
+    <div class="side-scroll" id="side-body"></div>
+  </aside>
+</div>
+
+<script src="./schedule.js"></script>
+<script>
+const STORAGE_KEY = "rev_adaptive_v3";
+let state = loadState();
+let openRowId = null;
+let undoStack = [];
+let timer = { id: null, remaining: 0, interval: null };
+
+function loadState() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    if (raw && raw.done) return { extraSlots: {}, notes: {}, recall: {}, ...raw };
+  } catch {}
+  return { done: {}, notes: {}, recall: {}, extraSlots: {} };
+}
+function saveState() { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+function snapshot() {
+  undoStack.push(JSON.stringify(state));
+  if (undoStack.length > 20) undoStack.shift();
+}
+function undoLast() {
+  const prev = undoStack.pop();
+  if (!prev) return;
+  state = JSON.parse(prev);
+  saveState();
+  render();
+}
+
+function toISO(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+function parseISO(s) {
+  const [y, m, d] = s.split("-").map(Number);
+  return new Date(y, m - 1, d);
+}
+function addDays(iso, n) {
+  const d = parseISO(iso);
+  d.setDate(d.getDate() + n);
+  return toISO(d);
+}
+function fmtLong(iso) {
+  return parseISO(iso).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short" });
+}
+function fmtShort(iso) {
+  return parseISO(iso).toLocaleDateString("en-GB", { weekday: "short", day: "2-digit", month: "short" });
+}
+function todayISO() { return toISO(new Date()); }
+
+function getFlowStart() {
+  if (!window.SCHEDULE) return todayISO();
+  const t = todayISO();
+  return t > SCHEDULE.planStart ? t : SCHEDULE.planStart;
+}
+
+let activeDate = getFlowStart();
+
+function nextRecallDay(iso) {
+  const dates = Object.keys(SCHEDULE.days).sort();
+  const last = dates[dates.length - 1];
+  let cur = iso;
+  while (cur <= last) {
+    const cfg = SCHEDULE.days[cur];
+    if (cfg && !cfg.off && (cfg.recall || 0) > 0) return cur;
+    cur = addDays(cur, 1);
+  }
+  return last;
+}
+
+function computePlan() {
+  const dates = Object.keys(SCHEDULE.days).sort();
+  const flowStart = getFlowStart();
+  const intervals = SCHEDULE.intervals || [2, 6, 14];
+  const lastDate = dates[dates.length - 1];
+
+  const topicsByDate = {};
+  const fixedByDate = {};
+  const carriedAssignments = [];
+
+  for (const d of dates) {
+    topicsByDate[d] = [];
+    fixedByDate[d] = [];
+  }
+
+  const pendingTopics = [];
+  for (const t of SCHEDULE.topics) {
+    const doneDate = state.done[t.id];
+    if (doneDate) {
+      if (!topicsByDate[doneDate]) topicsByDate[doneDate] = [];
+      topicsByDate[doneDate].push({ ...t, type: "deep" });
+    } else {
+      pendingTopics.push({ ...t, type: "deep" });
+    }
+  }
+
+  const queue = [...pendingTopics];
+  for (const d of dates) {
+    if (d < flowStart) continue;
+    const cfg = SCHEDULE.days[d];
+    if (!cfg || cfg.off) continue;
+    const totalSlots = (cfg.deep || 0) + (state.extraSlots[d] || 0);
+    const open = Math.max(0, totalSlots - topicsByDate[d].length);
+    for (let i = 0; i < open && queue.length > 0; i++) {
+      topicsByDate[d].push(queue.shift());
+    }
+  }
+  const overflowTopics = queue;
+
+  for (const d of dates) {
+    const cfg = SCHEDULE.days[d];
+    for (const item of (cfg.fixed || [])) {
+      const done = Boolean(state.done[item.id]);
+      if (item.type === "cw" && !done && d < flowStart) {
+        carriedAssignments.push({ ...item, originDate: d, carried: true });
+      } else {
+        fixedByDate[d].push({ ...item, originDate: d, carried: false });
+      }
+    }
+  }
+  if (carriedAssignments.length > 0 && fixedByDate[flowStart]) {
+    fixedByDate[flowStart] = [...carriedAssignments, ...fixedByDate[flowStart]];
+  }
+
+  // Active forgetting curve (only completed topics)
+  const activePool = [];
+  for (const t of SCHEDULE.topics) {
+    const doneDate = state.done[t.id];
+    if (!doneDate) continue;
+    const rec = state.recall[t.id] || { stage: 0, nextDue: null };
+    if (rec.stage >= intervals.length) continue;
+
+    let ideal = rec.nextDue;
+    if (!ideal) {
+      ideal = addDays(doneDate, intervals[rec.stage]);
+      if (ideal > lastDate) ideal = lastDate;
+      ideal = nextRecallDay(ideal);
+    }
+    activePool.push({ topic: t, stage: rec.stage + 1, ideal });
+  }
+
+  const activeRecallByDate = {};
+  for (const d of dates) activeRecallByDate[d] = [];
+  const poolCopy = [...activePool];
+  for (const d of dates) {
+    if (d < flowStart) continue;
+    const cap = SCHEDULE.days[d]?.recall || 0;
+    if (cap === 0) continue;
+    const avail = poolCopy.filter(r => r.ideal <= d);
+    avail.sort((a, b) => a.stage - b.stage || a.ideal.localeCompare(b.ideal) || a.topic.id.localeCompare(b.topic.id));
+    for (const r of avail.slice(0, cap)) {
+      activeRecallByDate[d].push(r);
+      poolCopy.splice(poolCopy.indexOf(r), 1);
+    }
+  }
+
+  // Projected recall count per day for left rail visibility
+  const projPool = [];
+  for (const d of dates) {
+    for (const t of (topicsByDate[d] || [])) {
+      const rec = state.recall[t.id] || { stage: 0, nextDue: null };
+      if (rec.stage >= intervals.length) continue;
+      for (let s = rec.stage; s < intervals.length; s++) {
+        let ideal = (s === rec.stage && rec.nextDue) ? rec.nextDue : addDays(d, intervals[s]);
+        if (ideal > lastDate) ideal = lastDate;
+        ideal = nextRecallDay(ideal);
+        projPool.push({ id: t.id, stage: s + 1, ideal });
+      }
+    }
+  }
+  const projCountByDate = {};
+  for (const d of dates) {
+    projCountByDate[d] = 0;
+    if (d < flowStart) continue;
+    const cap = SCHEDULE.days[d]?.recall || 0;
+    if (cap === 0) continue;
+    const avail = projPool.filter(r => r.ideal <= d);
+    avail.sort((a, b) => a.stage - b.stage || a.ideal.localeCompare(b.ideal));
+    const chosen = avail.slice(0, cap);
+    projCountByDate[d] = chosen.length;
+    for (const c of chosen) projPool.splice(projPool.indexOf(c), 1);
+  }
+
+  return { dates, flowStart, topicsByDate, fixedByDate, overflowTopics, activeRecallByDate, projCountByDate };
+}
+
+function toggleDone(id, e) {
+  e.stopPropagation();
+  snapshot();
+  if (state.done[id]) delete state.done[id];
+  else state.done[id] = activeDate;
+  saveState();
+  render();
+}
+
+function pullNextTopic() {
+  snapshot();
+  state.extraSlots[activeDate] = (state.extraSlots[activeDate] || 0) + 1;
+  saveState();
+  render();
+}
+
+function rateRecall(topicId, outcome) {
+  snapshot();
+  const intervals = SCHEDULE.intervals || [2, 6, 14];
+  const cur = state.recall[topicId] || { stage: 0, nextDue: null };
+  const dates = Object.keys(SCHEDULE.days).sort();
+  const lastDate = dates[dates.length - 1];
+
+  if (outcome === "pass") {
+    const nextStage = cur.stage + 1;
+    let nextDue = null;
+    if (nextStage < intervals.length) {
+      const gap = intervals[nextStage] - (intervals[cur.stage] || 0);
+      const raw = addDays(activeDate, Math.max(2, gap));
+      nextDue = nextRecallDay(raw > lastDate ? lastDate : raw);
+    }
+    state.recall[topicId] = { stage: nextStage, nextDue };
+  } else if (outcome === "shaky") {
+    const raw = addDays(activeDate, 2);
+    state.recall[topicId] = { stage: cur.stage, nextDue: nextRecallDay(raw > lastDate ? lastDate : raw) };
+  } else {
+    const raw = addDays(activeDate, 1);
+    state.recall[topicId] = { stage: 0, nextDue: nextRecallDay(raw > lastDate ? lastDate : raw) };
+  }
+  saveState();
+  render();
+}
+
+function toggleRow(id) {
+  openRowId = openRowId === id ? null : id;
+  render();
+}
+function updateNote(id, val) {
+  state.notes[id] = val;
+  saveState();
+}
+
+function startTimer(id, mins, e) {
+  e.stopPropagation();
+  if (timer.interval) clearInterval(timer.interval);
+  timer = { id, remaining: mins * 60, interval: null };
+  timer.interval = setInterval(() => {
+    timer.remaining--;
+    const el = document.getElementById(`timer-${id}`);
+    if (el) el.textContent = formatTimer(timer.remaining);
+    if (timer.remaining <= 0) {
+      clearInterval(timer.interval);
+      timer.interval = null;
+      if (el) el.textContent = "Done";
+    }
+  }, 1000);
+  render();
+}
+function stopTimer(e) {
+  e.stopPropagation();
+  if (timer.interval) clearInterval(timer.interval);
+  timer = { id: null, remaining: 0, interval: null };
+  render();
+}
+function formatTimer(sec) {
+  return `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
+}
+
+function selectDay(iso, scrollRail = false) {
+  activeDate = iso;
+  openRowId = null;
+  render();
+  if (scrollRail) {
+    const el = document.querySelector(`.day-pill[data-date="${iso}"]`);
+    if (el) el.scrollIntoView({ block: "nearest" });
+  }
+}
+function stepDay(delta) {
+  const dates = Object.keys(SCHEDULE.days).sort();
+  const idx = dates.indexOf(activeDate);
+  const next = idx === -1 ? 0 : Math.max(0, Math.min(dates.length - 1, idx + delta));
+  selectDay(dates[next], true);
+}
+function jumpToToday() {
+  selectDay(getFlowStart(), true);
+}
+
+function exportBackup() {
+  const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `revision-backup-${todayISO()}.json`;
+  a.click();
+}
+function importBackup(ev) {
+  const f = ev.target.files[0];
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = () => {
+    try {
+      const parsed = JSON.parse(r.result);
+      if (parsed && parsed.done) {
+        snapshot();
+        state = { extraSlots: {}, notes: {}, recall: {}, ...parsed };
+        saveState();
+        render();
+      }
+    } catch {}
+  };
+  r.readAsText(f);
+}
+
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "TEXTAREA" || e.target.tagName === "INPUT") return;
+  if (e.key === "ArrowLeft" || e.key === "ArrowUp") { e.preventDefault(); stepDay(-1); }
+  if (e.key === "ArrowRight" || e.key === "ArrowDown") { e.preventDefault(); stepDay(1); }
+  if (e.key === "t") jumpToToday();
+  if (e.key === "z" && undoStack.length) undoLast();
+});
+
+function renderRow(item, timeSlot) {
+  const done = Boolean(state.done[item.id]);
+  const open = openRowId === item.id;
+  const mod = SCHEDULE.modules[item.module] || { color: "#8e8e98" };
+  const noteVal = (state.notes[item.id] || "").replace(/</g, "&lt;");
+  const isTiming = timer.id === item.id;
+
+  const metaParts = [item.module];
+  if (item.type === "deep") metaParts.push("40m lecture · 20m recall · 60m practice");
+  else if (item.type === "cw") metaParts.push("Assignment");
+  else if (item.type === "mock") metaParts.push("Timed mock + review");
+  else if (item.type === "deadline") metaParts.push("Submission");
+  else metaParts.push("Practice drill");
+
+  const carryTag = item.carried ? ` · <span class="carry">Carried over from ${fmtShort(item.originDate)}</span>` : "";
+
+  return `
+    <div class="row ${done ? "is-done" : ""} ${open ? "open" : ""}">
+      <div class="row-main" onclick="toggleRow('${item.id}')">
+        <button class="check ${done ? "done" : ""}" onclick="toggleDone('${item.id}', event)" aria-label="Mark done">${done ? "✓" : ""}</button>
+        <span class="dot" style="background:${mod.color}"></span>
+        <div class="row-body">
+          <div class="row-title">${item.title}</div>
+          <div class="row-meta">${metaParts.join(" · ")}${carryTag}</div>
+        </div>
+        <span class="row-time">${timeSlot || item.time || ""}</span>
+      </div>
+      <div class="row-detail">
+        <div class="task-text">${item.task}</div>
+        <textarea class="notes" placeholder="Closed-book recall questions, mistakes, or gaps..." oninput="updateNote('${item.id}', this.value)">${noteVal}</textarea>
+        <div class="inline-tools">
+          ${isTiming
+            ? `<strong id="timer-${item.id}" style="color:var(--ink)">${formatTimer(timer.remaining)}</strong> <button class="text-link" onclick="stopTimer(event)">Stop</button>`
+            : item.type === "deep"
+              ? `<button class="text-link" onclick="startTimer('${item.id}', 40, event)">40m Lecture</button>
+                 <button class="text-link" onclick="startTimer('${item.id}', 20, event)">20m Recall</button>
+                 <button class="text-link" onclick="startTimer('${item.id}', 60, event)">60m Practice</button>`
+              : item.type === "mock"
+                ? `<button class="text-link" onclick="startTimer('${item.id}', 120, event)">120m Exam</button>
+                   <button class="text-link" onclick="startTimer('${item.id}', 60, event)">60m Review</button>`
+                : item.type !== "deadline"
+                  ? `<button class="text-link" onclick="startTimer('${item.id}', 60, event)">60m Focus</button>`
+                  : ""
+          }
+        </div>
+      </div>
+    </div>`;
+}
+
+function render() {
+  if (!window.SCHEDULE) {
+    document.getElementById("shell").innerHTML = `<div class="error-box">Keep <code>index.html</code> and <code>schedule.js</code> in the same folder.</div>`;
+    return;
+  }
+
+  const plan = computePlan();
+  const diff = Math.ceil((parseISO(SCHEDULE.examStart) - parseISO(todayISO())) / 86400000);
+  document.getElementById("countdown").textContent = diff > 0 ? `${diff}d to exams` : "Exam period";
+  document.getElementById("today-btn").style.display = activeDate !== plan.flowStart ? "inline-block" : "none";
+
+  const doneTopics = SCHEDULE.topics.filter(t => state.done[t.id]).length;
+  const mastered = SCHEDULE.topics.filter(t => (state.recall[t.id]?.stage || 0) >= SCHEDULE.intervals.length).length;
+  document.getElementById("status-line").textContent = `${doneTopics}/${SCHEDULE.topics.length} topics · ${mastered} mastered`;
+  document.getElementById("undo-btn").style.display = undoStack.length ? "inline" : "none";
+
+  // 1. Left Rail
+  let railHtml = "";
+  for (const d of plan.dates) {
+    const cfg = SCHEDULE.days[d];
+    const items = [...(plan.fixedByDate[d] || []), ...(plan.topicsByDate[d] || [])];
+    const projRec = plan.projCountByDate[d] || 0;
+    const dotsHtml = items.slice(0, 6).map(it => {
+      const mod = SCHEDULE.modules[it.module] || { color: "#8e8e98" };
+      const done = Boolean(state.done[it.id]);
+      return `<span class="mini-dot ${done ? "done" : ""}" style="background:${mod.color}"></span>`;
+    }).join("");
+
+    const cls = [
+      "day-pill",
+      d === activeDate ? "selected" : "",
+      cfg.off ? "off" : "",
+      d === plan.flowStart ? "is-today" : ""
+    ].join(" ");
+
+    railHtml += `
+      <div class="${cls}" data-date="${d}" onclick="selectDay('${d}')">
+        <span class="day-pill-date">${fmtShort(d)}</span>
+        <span class="day-pill-dots">${dotsHtml}</span>
+        <span class="day-pill-rec">${projRec > 0 ? `${projRec}r` : ""}</span>
+      </div>`;
+  }
+  document.getElementById("rail-list").innerHTML = railHtml;
+
+  // 2. Center Main Pane
+  const cfg = SCHEDULE.days[activeDate] || { off: true, deep: 0, recall: 0, slots: [], fixed: [] };
+  const topics = plan.topicsByDate[activeDate] || [];
+  const fixed = plan.fixedByDate[activeDate] || [];
+  const assignments = fixed.filter(x => x.type === "cw" || x.type === "deadline");
+  const otherFixed = fixed.filter(x => x.type !== "cw" && x.type !== "deadline");
+  const recalls = plan.activeRecallByDate[activeDate] || [];
+
+  const subParts = [];
+  if (cfg.off) subParts.push(cfg.note || "Rest day");
+  else {
+    if (topics.length) subParts.push(`${topics.length} topic${topics.length === 1 ? "" : "s"}`);
+    if (assignments.length) subParts.push(`${assignments.length} assignment${assignments.length === 1 ? "" : "s"}`);
+    if (otherFixed.length) subParts.push(`${otherFixed.length} exam/drill`);
+    if (recalls.length) subParts.push(`${recalls.length}×15m recall`);
+    if (cfg.note) subParts.push(cfg.note);
+  }
+
+  document.getElementById("main-head").innerHTML = `
+    <div>
+      <div class="day-title">${fmtLong(activeDate)}</div>
+      <div class="day-sub">${subParts.join(" · ") || "Open day"}</div>
+    </div>
+    <div class="nav-controls">
+      <button class="btn" onclick="stepDay(-1)" aria-label="Previous day">←</button>
+      <button class="btn" onclick="stepDay(1)" aria-label="Next day">→</button>
+    </div>`;
+
+  let mainHtml = "";
+  if (plan.overflowTopics.length > 0) {
+    const n = plan.overflowTopics.length;
+    mainHtml += `<div class="notice">${n} topic${n === 1 ? "" : "s"} currently exceed remaining slots before mock week. Pull an extra topic on a light day or increase a <code>deep</code> count in <code>schedule.js</code>.</div>`;
+  }
+
+  if (cfg.off && topics.length === 0 && fixed.length === 0) {
+    mainHtml += `<div class="list"><div class="empty">Rest day. Nothing scheduled.</div></div>`;
+  } else {
+    if (assignments.length > 0) {
+      mainHtml += `<section><div class="sec-head"><span>Assignments</span></div><div class="list">`;
+      for (const a of assignments) mainHtml += renderRow(a, a.time);
+      mainHtml += `</div></section>`;
+    }
+
+    const remainingUnfinished = SCHEDULE.topics.filter(t => !state.done[t.id]).length;
+    const canPull = !cfg.off && activeDate >= plan.flowStart && remainingUnfinished > topics.filter(t => !state.done[t.id]).length;
+
+    mainHtml += `<section><div class="sec-head"><span>Revision</span><span>${topics.length + otherFixed.length ? "Click a row for task & notes" : ""}</span></div><div class="list">`;
+    if (topics.length === 0 && otherFixed.length === 0) {
+      mainHtml += `<div class="empty">No deep blocks scheduled today.</div>`;
+    } else {
+      topics.forEach((t, i) => { mainHtml += renderRow(t, (cfg.slots && cfg.slots[i]) || "2h block"); });
+      otherFixed.forEach(item => { mainHtml += renderRow(item, item.time); });
+    }
+    if (canPull) {
+      mainHtml += `<div class="row-foot"><span>Ahead of schedule?</span><button class="text-link" onclick="pullNextTopic()">+ Pull next topic into today</button></div>`;
+    }
+    mainHtml += `</div></section>`;
+  }
+  document.getElementById("main-body").innerHTML = mainHtml;
+
+  // 3. Right Side Pane (Recall Queue + Quiet Module Progress)
+  let sideHtml = `<div><div class="sec-head"><span>Recall (15m each)</span><span>${recalls.length}/${cfg.recall || 0} slots</span></div><div class="list">`;
+  if (recalls.length === 0) {
+    const anyDone = SCHEDULE.topics.some(t => state.done[t.id]);
+    const msg = !anyDone
+      ? "Bursts appear automatically 2, 6, and 14 days after you check off a topic."
+      : (cfg.recall || 0) === 0
+        ? "No recall slot scheduled today."
+        : "No recalls due today.";
+    sideHtml += `<div class="empty">${msg}</div>`;
+  } else {
+    for (const r of recalls) {
+      const mod = SCHEDULE.modules[r.topic.module] || { color: "#8e8e98" };
+      const isTiming = timer.id === `rec-${r.topic.id}`;
+      sideHtml += `
+        <div class="recall-card">
+          <div class="recall-top">
+            <span class="dot" style="background:${mod.color}"></span>
+            <span class="recall-title">${r.topic.title}</span>
+            <span class="stage-tag">R${r.stage}/3</span>
+          </div>
+          <div class="recall-bottom">
+            <span style="font-size:12px;color:var(--muted)">${r.topic.module} · ${
+              isTiming
+                ? `<strong id="timer-rec-${r.topic.id}" style="color:var(--ink)">${formatTimer(timer.remaining)}</strong> <button class="text-link" onclick="stopTimer(event)">stop</button>`
+                : `<button class="text-link" onclick="startTimer('rec-${r.topic.id}', 15, event)">15m timer</button>`
+            }</span>
+            <div class="recall-actions">
+              <button class="rate pass" onclick="rateRecall('${r.topic.id}', 'pass')">Pass</button>
+              <button class="rate shaky" onclick="rateRecall('${r.topic.id}', 'shaky')">Shaky</button>
+              <button class="rate blank" onclick="rateRecall('${r.topic.id}', 'blank')">Blank</button>
+            </div>
+          </div>
+        </div>`;
+    }
+  }
+  sideHtml += `</div></div>`;
+
+  // Module progress summary
+  sideHtml += `<div><div class="sec-head"><span>Modules</span><span>Topics done</span></div><div class="mod-list">`;
+  for (const [code, meta] of Object.entries(SCHEDULE.modules)) {
+    const modTopics = SCHEDULE.topics.filter(t => t.module === code);
+    const modDone = modTopics.filter(t => state.done[t.id]).length;
+    const pct = modTopics.length ? Math.round((modDone / modTopics.length) * 100) : 0;
+    sideHtml += `
+      <div class="mod-row">
+        <div class="mod-top">
+          <span class="mod-name"><span class="dot" style="background:${meta.color}"></span>${code} · ${meta.name}</span>
+          <span class="mod-stat">${modDone}/${modTopics.length}</span>
+        </div>
+        <div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:${meta.color}"></div></div>
+      </div>`;
+  }
+  sideHtml += `</div></div>`;
+
+  document.getElementById("side-body").innerHTML = sideHtml;
+}
+
+render();
+// Auto-scroll active date into view on load
+const initialPill = document.querySelector(`.day-pill[data-date="${activeDate}"]`);
+if (initialPill) initialPill.scrollIntoView({ block: "center" });
+</script>
+</body>
+</html>
