@@ -10,12 +10,12 @@
     --pane: #121216;
     --surface: #17171c;
     --hover: #1e1e25;
-    --active: #23232c;
-    --line: #24242c;
+    --active: #25252f;
+    --line: #23232b;
     --line-strong: #32323d;
     --ink: #ededf0;
-    --muted: #8e8e98;
-    --faint: #55555e;
+    --muted: #8b8b96;
+    --faint: #4b4b54;
     --pass: #4ade80;
     --pass-line: #1f4d32;
     --shaky: #fbbf24;
@@ -39,21 +39,20 @@
     overflow: hidden;
   }
 
-  /* Subtle dark scrollbars */
   ::-webkit-scrollbar { width: 6px; height: 6px; }
   ::-webkit-scrollbar-track { background: transparent; }
-  ::-webkit-scrollbar-thumb { background: #2a2a33; border-radius: 3px; }
-  ::-webkit-scrollbar-thumb:hover { background: #3b3b47; }
+  ::-webkit-scrollbar-thumb { background: #282832; border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: #3a3a47; }
 
   /* Full-viewport 3-pane desktop shell */
   .shell {
     display: grid;
-    grid-template-columns: 256px minmax(0, 1fr) 356px;
+    grid-template-columns: 268px minmax(0, 1fr) 356px;
     height: 100vh;
     width: 100vw;
   }
 
-  /* ================= LEFT RAIL (TIMELINE) ================= */
+  /* ================= LEFT RAIL (CLEAN CALENDAR + KEY DATES) ================= */
   .rail {
     background: var(--pane);
     border-right: 1px solid var(--line);
@@ -62,64 +61,125 @@
     min-height: 0;
   }
   .rail-head {
-    padding: 18px 16px 14px;
-    border-bottom: 1px solid var(--line);
+    padding: 20px 18px 16px;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
     flex-shrink: 0;
   }
-  .brand-title {
-    font-size: 15px;
-    font-weight: 600;
-    letter-spacing: -0.01em;
-  }
-  .countdown {
-    font-size: 12px;
-    color: var(--muted);
-    font-variant-numeric: tabular-nums;
-  }
-  .rail-list {
+  .brand-title { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+  .countdown { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; margin-top: 1px; }
+
+  .rail-body {
     flex: 1;
     overflow-y: auto;
-    padding: 8px;
+    padding: 4px 16px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
   }
-  .day-pill {
-    display: grid;
-    grid-template-columns: 92px 1fr auto;
+
+  /* Mini Month Calendar */
+  .cal-head {
+    display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 7px 10px;
+    justify-content: space-between;
+    margin-bottom: 10px;
+    padding: 0 2px;
+  }
+  .cal-month { font-size: 13px; font-weight: 500; color: var(--ink); }
+  .cal-nav { display: flex; gap: 2px; }
+  .cal-arrow {
+    background: none;
+    border: none;
+    color: var(--muted);
+    width: 24px;
+    height: 24px;
+    border-radius: 5px;
+    cursor: pointer;
+    font-size: 13px;
+    display: grid;
+    place-items: center;
+  }
+  .cal-arrow:hover { background: var(--hover); color: var(--ink); }
+  .cal-grid {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 2px;
+    text-align: center;
+  }
+  .cal-dow {
+    font-size: 11px;
+    color: var(--faint);
+    padding-bottom: 6px;
+    font-weight: 500;
+  }
+  .cal-day {
+    position: relative;
+    height: 30px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: none;
+    color: #c8c8d0;
+    font: inherit;
+    font-size: 12.5px;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.1s, color 0.1s;
+  }
+  .cal-day:hover:not(:disabled) { background: var(--hover); color: var(--ink); }
+  .cal-day.other-month { color: #3a3a44; }
+  .cal-day.off-day { color: var(--faint); }
+  .cal-day.out-of-range { color: #2b2b33; cursor: default; }
+  .cal-day.is-today { border-color: var(--line-strong); color: var(--ink); }
+  .cal-day.selected {
+    background: var(--ink);
+    color: var(--bg);
+    font-weight: 600;
+    border-color: var(--ink);
+  }
+  .cal-pip {
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
+    position: absolute;
+    bottom: 3px;
+  }
+  .cal-day.selected .cal-pip { background: var(--bg) !important; opacity: 0.7; }
+
+  /* Key Dates List */
+  .milestones { display: flex; flex-direction: column; gap: 2px; }
+  .ms-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 8px;
     border-radius: 6px;
     cursor: pointer;
     font-size: 12.5px;
     color: var(--muted);
     transition: background 0.1s, color 0.1s;
-    user-select: none;
   }
-  .day-pill:hover { background: var(--hover); color: var(--ink); }
-  .day-pill.selected { background: var(--active); color: var(--ink); font-weight: 500; }
-  .day-pill.off { color: var(--faint); }
-  .day-pill.is-today .day-pill-date::after {
-    content: "";
-    display: inline-block;
-    width: 5px;
-    height: 5px;
-    border-radius: 50%;
-    background: var(--ink);
-    margin-left: 6px;
-    vertical-align: middle;
+  .ms-row:hover { background: var(--hover); color: var(--ink); }
+  .ms-row.active { background: var(--active); color: var(--ink); }
+  .ms-row.done { opacity: 0.45; text-decoration: line-through; }
+  .ms-date {
+    width: 44px;
+    flex-shrink: 0;
+    font-size: 11.5px;
+    color: var(--faint);
+    font-variant-numeric: tabular-nums;
   }
-  .day-pill-date { font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .day-pill-dots { display: flex; align-items: center; gap: 4px; flex-wrap: nowrap; overflow: hidden; }
-  .mini-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
-  .mini-dot.done { opacity: 0.25; }
-  .day-pill-rec { font-size: 11px; color: var(--faint); font-variant-numeric: tabular-nums; }
-  .day-pill.selected .day-pill-rec { color: var(--muted); }
+  .ms-row:hover .ms-date, .ms-row.active .ms-date { color: var(--muted); }
+  .ms-label { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
   .rail-foot {
-    padding: 12px 16px;
+    padding: 14px 18px;
     border-top: 1px solid var(--line);
     font-size: 12px;
     color: var(--muted);
@@ -128,11 +188,7 @@
     gap: 8px;
     flex-shrink: 0;
   }
-  .rail-foot-links {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-  }
+  .rail-foot-links { display: flex; align-items: center; gap: 14px; }
 
   /* ================= CENTER WORKSPACE ================= */
   .main {
@@ -190,7 +246,7 @@
     display: flex;
     justify-content: space-between;
     align-items: baseline;
-    font-size: 11.5px;
+    font-size: 11px;
     font-weight: 500;
     text-transform: uppercase;
     letter-spacing: 0.06em;
@@ -243,7 +299,6 @@
     white-space: nowrap;
   }
 
-  /* Inline expanded detail (progressive disclosure) */
   .row-detail {
     display: none;
     padding: 0 16px 16px 48px;
@@ -322,19 +377,10 @@
     gap: 9px;
   }
   .recall-card:last-child { border-bottom: none; }
-  .recall-top {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
+  .recall-top { display: flex; align-items: center; gap: 8px; }
   .recall-title { font-size: 13.5px; font-weight: 500; flex: 1; }
   .stage-tag { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
-  .recall-bottom {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-  }
+  .recall-bottom { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .recall-actions { display: flex; gap: 5px; }
   .rate {
     background: var(--bg);
@@ -352,23 +398,12 @@
   .rate.shaky:hover { border-color: var(--shaky-line); color: var(--shaky); }
   .rate.blank:hover { border-color: var(--blank-line); color: var(--blank); }
 
-  /* Quiet module progress lines */
   .mod-list { display: flex; flex-direction: column; gap: 11px; }
   .mod-row { display: flex; flex-direction: column; gap: 5px; }
-  .mod-top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    font-size: 12.5px;
-  }
+  .mod-top { display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; }
   .mod-name { display: flex; align-items: center; gap: 7px; color: var(--ink); }
   .mod-stat { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-  .bar-track {
-    height: 3px;
-    background: var(--line);
-    border-radius: 2px;
-    overflow: hidden;
-  }
+  .bar-track { height: 3px; background: var(--line); border-radius: 2px; overflow: hidden; }
   .bar-fill { height: 100%; border-radius: 2px; transition: width 0.2s; }
 
   .error-box {
@@ -381,21 +416,16 @@
     font-size: 14px;
   }
 
-  /* Responsive stacking for narrow windows */
   @media (max-width: 1060px) {
     html, body { overflow: auto; }
-    .shell {
-      grid-template-columns: 230px minmax(0, 1fr);
-      height: auto;
-      min-height: 100vh;
-    }
+    .shell { grid-template-columns: 256px minmax(0, 1fr); height: auto; min-height: 100vh; }
     .rail { position: sticky; top: 0; height: 100vh; }
     .main, .side { overflow: visible; }
     .side { grid-column: 2; border-left: none; border-top: 1px solid var(--line); }
   }
   @media (max-width: 720px) {
     .shell { grid-template-columns: 1fr; }
-    .rail { position: static; height: auto; max-height: 240px; border-right: none; border-bottom: 1px solid var(--line); }
+    .rail { position: static; height: auto; border-right: none; border-bottom: 1px solid var(--line); }
     .side { grid-column: 1; }
   }
 </style>
@@ -410,7 +440,12 @@
       </div>
       <button class="btn" id="today-btn" onclick="jumpToToday()" style="display:none">Today</button>
     </div>
-    <div class="rail-list" id="rail-list"></div>
+
+    <div class="rail-body">
+      <div id="mini-cal"></div>
+      <div id="key-dates"></div>
+    </div>
+
     <div class="rail-foot">
       <div id="status-line"></div>
       <div class="rail-foot-links">
@@ -476,7 +511,7 @@ function fmtLong(iso) {
   return parseISO(iso).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short" });
 }
 function fmtShort(iso) {
-  return parseISO(iso).toLocaleDateString("en-GB", { weekday: "short", day: "2-digit", month: "short" });
+  return parseISO(iso).toLocaleDateString("en-GB", { day: "2-digit", month: "short" });
 }
 function todayISO() { return toISO(new Date()); }
 
@@ -487,6 +522,9 @@ function getFlowStart() {
 }
 
 let activeDate = getFlowStart();
+// Default calendar view to December 2026 if activeDate is Nov 30 (since Nov 30 sits in Week 1 of Dec!)
+let calYear = activeDate === "2026-11-30" ? 2026 : parseISO(activeDate).getFullYear();
+let calMonth = activeDate === "2026-11-30" ? 11 : parseISO(activeDate).getMonth();
 
 function nextRecallDay(iso) {
   const dates = Object.keys(SCHEDULE.days).sort();
@@ -554,7 +592,6 @@ function computePlan() {
     fixedByDate[flowStart] = [...carriedAssignments, ...fixedByDate[flowStart]];
   }
 
-  // Active forgetting curve (only completed topics)
   const activePool = [];
   for (const t of SCHEDULE.topics) {
     const doneDate = state.done[t.id];
@@ -586,34 +623,7 @@ function computePlan() {
     }
   }
 
-  // Projected recall count per day for left rail visibility
-  const projPool = [];
-  for (const d of dates) {
-    for (const t of (topicsByDate[d] || [])) {
-      const rec = state.recall[t.id] || { stage: 0, nextDue: null };
-      if (rec.stage >= intervals.length) continue;
-      for (let s = rec.stage; s < intervals.length; s++) {
-        let ideal = (s === rec.stage && rec.nextDue) ? rec.nextDue : addDays(d, intervals[s]);
-        if (ideal > lastDate) ideal = lastDate;
-        ideal = nextRecallDay(ideal);
-        projPool.push({ id: t.id, stage: s + 1, ideal });
-      }
-    }
-  }
-  const projCountByDate = {};
-  for (const d of dates) {
-    projCountByDate[d] = 0;
-    if (d < flowStart) continue;
-    const cap = SCHEDULE.days[d]?.recall || 0;
-    if (cap === 0) continue;
-    const avail = projPool.filter(r => r.ideal <= d);
-    avail.sort((a, b) => a.stage - b.stage || a.ideal.localeCompare(b.ideal));
-    const chosen = avail.slice(0, cap);
-    projCountByDate[d] = chosen.length;
-    for (const c of chosen) projPool.splice(projPool.indexOf(c), 1);
-  }
-
-  return { dates, flowStart, topicsByDate, fixedByDate, overflowTopics, activeRecallByDate, projCountByDate };
+  return { dates, flowStart, topicsByDate, fixedByDate, overflowTopics, activeRecallByDate };
 }
 
 function toggleDone(id, e) {
@@ -694,24 +704,36 @@ function formatTimer(sec) {
   return `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
 }
 
-function selectDay(iso, scrollRail = false) {
+function syncCalMonth(iso) {
+  if (iso === "2026-11-30") { calYear = 2026; calMonth = 11; return; }
+  const d = parseISO(iso);
+  calYear = d.getFullYear();
+  calMonth = d.getMonth();
+}
+
+function selectDay(iso) {
+  if (!SCHEDULE.days[iso]) return;
   activeDate = iso;
   openRowId = null;
+  syncCalMonth(iso);
   render();
-  if (scrollRail) {
-    const el = document.querySelector(`.day-pill[data-date="${iso}"]`);
-    if (el) el.scrollIntoView({ block: "nearest" });
-  }
 }
+
+function stepMonth(delta) {
+  const d = new Date(calYear, calMonth + delta, 1);
+  calYear = d.getFullYear();
+  calMonth = d.getMonth();
+  render();
+}
+
 function stepDay(delta) {
   const dates = Object.keys(SCHEDULE.days).sort();
   const idx = dates.indexOf(activeDate);
   const next = idx === -1 ? 0 : Math.max(0, Math.min(dates.length - 1, idx + delta));
-  selectDay(dates[next], true);
+  selectDay(dates[next]);
 }
-function jumpToToday() {
-  selectDay(getFlowStart(), true);
-}
+
+function jumpToToday() { selectDay(getFlowStart()); }
 
 function exportBackup() {
   const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
@@ -740,16 +762,111 @@ function importBackup(ev) {
 
 document.addEventListener("keydown", e => {
   if (e.target.tagName === "TEXTAREA" || e.target.tagName === "INPUT") return;
-  if (e.key === "ArrowLeft" || e.key === "ArrowUp") { e.preventDefault(); stepDay(-1); }
-  if (e.key === "ArrowRight" || e.key === "ArrowDown") { e.preventDefault(); stepDay(1); }
+  if (e.key === "ArrowLeft") { e.preventDefault(); stepDay(-1); }
+  if (e.key === "ArrowRight") { e.preventDefault(); stepDay(1); }
   if (e.key === "t") jumpToToday();
   if (e.key === "z" && undoStack.length) undoLast();
 });
 
+function renderMiniCal(plan) {
+  const first = new Date(calYear, calMonth, 1);
+  const monthLabel = first.toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+  // Monday = 0 ... Sunday = 6
+  const startDow = (first.getDay() + 6) % 7;
+  const gridStart = new Date(calYear, calMonth, 1 - startDow);
+
+  // Build 5 or 6 rows covering the month cleanly
+  const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
+  const totalCells = Math.ceil((startDow + daysInMonth) / 7) * 7;
+
+  let html = `
+    <div class="cal-head">
+      <span class="cal-month">${monthLabel}</span>
+      <div class="cal-nav">
+        <button class="cal-arrow" onclick="stepMonth(-1)" aria-label="Previous month">‹</button>
+        <button class="cal-arrow" onclick="stepMonth(1)" aria-label="Next month">›</button>
+      </div>
+    </div>
+    <div class="cal-grid">
+      <div class="cal-dow">M</div><div class="cal-dow">T</div><div class="cal-dow">W</div>
+      <div class="cal-dow">T</div><div class="cal-dow">F</div><div class="cal-dow">S</div><div class="cal-dow">S</div>
+  `;
+
+  for (let i = 0; i < totalCells; i++) {
+    const cur = new Date(gridStart.getFullYear(), gridStart.getMonth(), gridStart.getDate() + i);
+    const iso = toISO(cur);
+    const inMonth = cur.getMonth() === calMonth;
+    const cfg = SCHEDULE.days[iso];
+    const inPlan = Boolean(cfg);
+    const isExamStart = iso === SCHEDULE.examStart;
+    const isSelected = iso === activeDate;
+    const isToday = iso === plan.flowStart;
+
+    let pip = "";
+    if (isExamStart) {
+      pip = `<span class="cal-pip" style="background:var(--blank)"></span>`;
+    } else if (inPlan) {
+      const fixed = plan.fixedByDate[iso] || [];
+      const topics = plan.topicsByDate[iso] || [];
+      const hasDeadline = fixed.some(x => x.type === "deadline");
+      const allItems = [...fixed, ...topics];
+      const allDone = allItems.length > 0 && allItems.every(x => state.done[x.id]);
+      if (hasDeadline) pip = `<span class="cal-pip" style="background:var(--shaky)"></span>`;
+      else if (allDone) pip = `<span class="cal-pip" style="background:var(--pass)"></span>`;
+    }
+
+    const cls = [
+      "cal-day",
+      !inMonth && !inPlan ? "other-month" : "",
+      !inPlan && !isExamStart ? "out-of-range" : "",
+      cfg && cfg.off ? "off-day" : "",
+      isToday ? "is-today" : "",
+      isSelected ? "selected" : ""
+    ].join(" ");
+
+    html += `<button class="${cls}" ${inPlan ? `onclick="selectDay('${iso}')"` : "disabled"}>${cur.getDate()}${pip}</button>`;
+  }
+
+  html += `</div>`;
+  document.getElementById("mini-cal").innerHTML = html;
+}
+
+function renderKeyDates(plan) {
+  const items = [];
+  let firstMockDate = null;
+
+  for (const d of plan.dates) {
+    for (const f of (SCHEDULE.days[d].fixed || [])) {
+      if (f.type === "deadline") {
+        items.push({ date: d, label: f.title.replace(/^Submit\s+/i, ""), done: Boolean(state.done[f.id]), color: "var(--shaky)" });
+      }
+      if (f.type === "mock" && !firstMockDate) firstMockDate = d;
+    }
+  }
+  if (firstMockDate) {
+    items.push({ date: firstMockDate, label: "Mock Exam Week", done: false, color: "var(--muted)" });
+  }
+  items.push({ date: SCHEDULE.examStart, label: "Exams Start", done: false, color: "var(--blank)", nonClickable: !SCHEDULE.days[SCHEDULE.examStart] });
+
+  let html = `<div class="sec-head"><span>Key Dates</span></div><div class="milestones">`;
+  for (const it of items) {
+    const isActive = it.date === activeDate;
+    const click = it.nonClickable ? "" : `onclick="selectDay('${it.date}')"`;
+    html += `
+      <div class="ms-row ${isActive ? "active" : ""} ${it.done ? "done" : ""}" ${click} style="${it.nonClickable ? "cursor:default" : ""}">
+        <span class="dot" style="background:${it.color}"></span>
+        <span class="ms-date">${fmtShort(it.date)}</span>
+        <span class="ms-label">${it.label}</span>
+      </div>`;
+  }
+  html += `</div>`;
+  document.getElementById("key-dates").innerHTML = html;
+}
+
 function renderRow(item, timeSlot) {
   const done = Boolean(state.done[item.id]);
   const open = openRowId === item.id;
-  const mod = SCHEDULE.modules[item.module] || { color: "#8e8e98" };
+  const mod = SCHEDULE.modules[item.module] || { color: "#8b8b96" };
   const noteVal = (state.notes[item.id] || "").replace(/</g, "&lt;");
   const isTiming = timer.id === item.id;
 
@@ -812,32 +929,8 @@ function render() {
   document.getElementById("undo-btn").style.display = undoStack.length ? "inline" : "none";
 
   // 1. Left Rail
-  let railHtml = "";
-  for (const d of plan.dates) {
-    const cfg = SCHEDULE.days[d];
-    const items = [...(plan.fixedByDate[d] || []), ...(plan.topicsByDate[d] || [])];
-    const projRec = plan.projCountByDate[d] || 0;
-    const dotsHtml = items.slice(0, 6).map(it => {
-      const mod = SCHEDULE.modules[it.module] || { color: "#8e8e98" };
-      const done = Boolean(state.done[it.id]);
-      return `<span class="mini-dot ${done ? "done" : ""}" style="background:${mod.color}"></span>`;
-    }).join("");
-
-    const cls = [
-      "day-pill",
-      d === activeDate ? "selected" : "",
-      cfg.off ? "off" : "",
-      d === plan.flowStart ? "is-today" : ""
-    ].join(" ");
-
-    railHtml += `
-      <div class="${cls}" data-date="${d}" onclick="selectDay('${d}')">
-        <span class="day-pill-date">${fmtShort(d)}</span>
-        <span class="day-pill-dots">${dotsHtml}</span>
-        <span class="day-pill-rec">${projRec > 0 ? `${projRec}r` : ""}</span>
-      </div>`;
-  }
-  document.getElementById("rail-list").innerHTML = railHtml;
+  renderMiniCal(plan);
+  renderKeyDates(plan);
 
   // 2. Center Main Pane
   const cfg = SCHEDULE.days[activeDate] || { off: true, deep: 0, recall: 0, slots: [], fixed: [] };
@@ -899,7 +992,7 @@ function render() {
   }
   document.getElementById("main-body").innerHTML = mainHtml;
 
-  // 3. Right Side Pane (Recall Queue + Quiet Module Progress)
+  // 3. Right Side Pane (Recall Queue + Module Progress)
   let sideHtml = `<div><div class="sec-head"><span>Recall (15m each)</span><span>${recalls.length}/${cfg.recall || 0} slots</span></div><div class="list">`;
   if (recalls.length === 0) {
     const anyDone = SCHEDULE.topics.some(t => state.done[t.id]);
@@ -911,7 +1004,7 @@ function render() {
     sideHtml += `<div class="empty">${msg}</div>`;
   } else {
     for (const r of recalls) {
-      const mod = SCHEDULE.modules[r.topic.module] || { color: "#8e8e98" };
+      const mod = SCHEDULE.modules[r.topic.module] || { color: "#8b8b96" };
       const isTiming = timer.id === `rec-${r.topic.id}`;
       sideHtml += `
         <div class="recall-card">
@@ -937,7 +1030,6 @@ function render() {
   }
   sideHtml += `</div></div>`;
 
-  // Module progress summary
   sideHtml += `<div><div class="sec-head"><span>Modules</span><span>Topics done</span></div><div class="mod-list">`;
   for (const [code, meta] of Object.entries(SCHEDULE.modules)) {
     const modTopics = SCHEDULE.topics.filter(t => t.module === code);
@@ -958,9 +1050,6 @@ function render() {
 }
 
 render();
-// Auto-scroll active date into view on load
-const initialPill = document.querySelector(`.day-pill[data-date="${activeDate}"]`);
-if (initialPill) initialPill.scrollIntoView({ block: "center" });
 </script>
 </body>
 </html>

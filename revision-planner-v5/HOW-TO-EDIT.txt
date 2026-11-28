@@ -1,0 +1,10 @@
+ADAPTIVE REVISION PLANNER (v5 — Clean Mini-Calendar Rail)
+=========================================================
+1. Keep index.html and schedule.js in the same folder.
+2. Double-click index.html (or Safari: File -> Add to Dock).
+3. Progress from v3/v4 carries over automatically.
+
+SHORTCUTS:
+- Left / Right : step days
+- T            : jump to today
+- Z            : undo last action
