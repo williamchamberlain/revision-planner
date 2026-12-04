@@ -1,0 +1,20 @@
+ADAPTIVE REVISION PLANNER (v9 — Official UoL Exam Timetable Integrated)
+=======================================================================
+1. Keep index.html and schedule.js in the same folder.
+2. Double-click index.html (or Safari: File -> Add to Dock).
+3. Progress from v7/v8 carries over automatically (same localStorage key).
+
+OFFICIAL EXAM DATES BUILT IN:
+- Thu 14 Jan 2027 (14:30–16:30): COMP207 Database Development — Mountford Hall
+- Mon 18 Jan 2027 (14:30–16:30): COMP228 App Development — Central Teaching Hub Rm A
+- Mon 25 Jan 2027 (14:30–16:30): COMP201 Software Engineering I — Mountford Hall
+- Wed 27 Jan 2027 (14:30–16:30): COMP219 Adv Artificial Intelligence — Mountford Hall
+
+KEY UPDATES IN v9:
+- Topic queue re-weighted so COMP207 (first exam) & COMP228 (second exam)
+  finish earliest.
+- 3-stage forgetting curve ([2, 7, 18] days) restored across all 58 sessions
+  (174/174 bursts verified) and automatically clamped to each module's exam.
+- Dedicated inter-exam sprint blocks & 2 timed mocks per module, including a
+  dual COMP201+COMP219 sprint (19–23 Jan) to cover the tight 48h turnaround
+  between 25 Jan and 27 Jan.

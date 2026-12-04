@@ -298,6 +298,8 @@
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
+  .row-time.is-deadline { color: var(--shaky); font-weight: 500; }
+  .row-time.is-exam { color: var(--blank); font-weight: 600; }
 
   .row-detail {
     display: none;
@@ -306,6 +308,25 @@
     color: var(--muted);
   }
   .row.open .row-detail { display: block; }
+  .lec-list { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
+  .lec-item {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    background: none;
+    border: none;
+    color: #c8c8d2;
+    font: inherit;
+    font-size: 12.5px;
+    text-align: left;
+    cursor: pointer;
+    padding: 2px 0;
+    transition: color 0.1s;
+  }
+  .lec-item:hover { color: var(--ink); }
+  .lec-item.done { color: var(--faint); text-decoration: line-through; }
+  .lec-mark { color: var(--faint); font-size: 11px; width: 12px; flex-shrink: 0; }
+  .lec-item.done .lec-mark { color: var(--pass); }
   .task-text { color: #d4d4dc; margin-bottom: 10px; line-height: 1.55; }
   .notes {
     width: 100%;
@@ -469,7 +490,7 @@
 
 <script src="./schedule.js"></script>
 <script>
-const STORAGE_KEY = "rev_adaptive_v3";
+const STORAGE_KEY = "rev_adaptive_v7";
 let state = loadState();
 let openRowId = null;
 let undoStack = [];
@@ -478,9 +499,9 @@ let timer = { id: null, remaining: 0, interval: null };
 function loadState() {
   try {
     const raw = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    if (raw && raw.done) return { extraSlots: {}, notes: {}, recall: {}, ...raw };
+    if (raw && raw.done) return { extraSlots: {}, notes: {}, recall: {}, lecDone: {}, ...raw };
   } catch {}
-  return { done: {}, notes: {}, recall: {}, extraSlots: {} };
+  return { done: {}, notes: {}, recall: {}, extraSlots: {}, lecDone: {} };
 }
 function saveState() { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
 function snapshot() {
@@ -513,6 +534,24 @@ function fmtLong(iso) {
 function fmtShort(iso) {
   return parseISO(iso).toLocaleDateString("en-GB", { day: "2-digit", month: "short" });
 }
+function toMins(hhmm) {
+  const [h, m] = hhmm.trim().split(":").map(Number);
+  return h * 60 + m;
+}
+function fmtClock(m) {
+  return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+}
+function parseWin(w) {
+  const parts = w.replace("–", "-").split("-");
+  return [toMins(parts[0]), toMins(parts[1])];
+}
+function startSortKey(item) {
+  if (item.type === "deadline") return -2;
+  if (item.carried) return -1;
+  const t = item.time || "";
+  const m = t.match(/(\d{1,2}:\d{2})/);
+  return m ? toMins(m[1]) : 9999;
+}
 function todayISO() { return toISO(new Date()); }
 
 function getFlowStart() {
@@ -526,16 +565,25 @@ let activeDate = getFlowStart();
 let calYear = activeDate === "2026-11-30" ? 2026 : parseISO(activeDate).getFullYear();
 let calMonth = activeDate === "2026-11-30" ? 11 : parseISO(activeDate).getMonth();
 
-function nextRecallDay(iso) {
+function moduleExamDate(modCode) {
+  return (SCHEDULE.modules[modCode] && SCHEDULE.modules[modCode].examDate) || SCHEDULE.examStart;
+}
+function nextRecallDay(iso, maxIso) {
   const dates = Object.keys(SCHEDULE.days).sort();
-  const last = dates[dates.length - 1];
+  const limit = maxIso || dates[dates.length - 1];
   let cur = iso;
-  while (cur <= last) {
+  while (cur <= limit) {
     const cfg = SCHEDULE.days[cur];
     if (cfg && !cfg.off && (cfg.recall || 0) > 0) return cur;
     cur = addDays(cur, 1);
   }
-  return last;
+  cur = limit;
+  while (cur >= dates[0]) {
+    const cfg = SCHEDULE.days[cur];
+    if (cfg && !cfg.off && (cfg.recall || 0) > 0) return cur;
+    cur = addDays(cur, -1);
+  }
+  return limit;
 }
 
 function computePlan() {
@@ -553,26 +601,84 @@ function computePlan() {
     fixedByDate[d] = [];
   }
 
+  const doneByDate = {};
   const pendingTopics = [];
   for (const t of SCHEDULE.topics) {
     const doneDate = state.done[t.id];
     if (doneDate) {
-      if (!topicsByDate[doneDate]) topicsByDate[doneDate] = [];
-      topicsByDate[doneDate].push({ ...t, type: "deep" });
+      if (!doneByDate[doneDate]) doneByDate[doneDate] = [];
+      doneByDate[doneDate].push({ ...t, type: "deep" });
     } else {
       pendingTopics.push({ ...t, type: "deep" });
     }
   }
 
+  // Build mutable clock windows per day & place already-completed topics first
+  const openWindows = {};
+  for (const d of dates) {
+    const cfg = SCHEDULE.days[d];
+    const wins = (cfg && !cfg.off ? (cfg.studyWindows || []) : []).map(parseWin);
+    const extras = state.extraSlots[d] || 0;
+    if (extras > 0 && cfg && !cfg.off) {
+      const lastEnd = wins.length ? wins[wins.length - 1][1] : 17 * 60;
+      const startExtra = Math.max(lastEnd, 17 * 60);
+      wins.push([startExtra, startExtra + extras * 90]);
+    }
+    openWindows[d] = wins;
+
+    // Assign real clock times to topics already checked off on date `d`
+    for (const doneItem of (doneByDate[d] || [])) {
+      const dur = doneItem.mins || 90;
+      let assignedTime = `${dur === 60 ? "1h" : dur === 120 ? "2h" : "1.5h"}`;
+      for (const w of openWindows[d]) {
+        if (w[1] - w[0] >= dur) {
+          assignedTime = `${fmtClock(w[0])}–${fmtClock(w[0] + dur)}`;
+          w[0] += dur;
+          break;
+        }
+      }
+      topicsByDate[d].push({ ...doneItem, time: assignedTime });
+    }
+  }
+
+  // Flow remaining unchecked topics into exact clock windows from `flowStart` onward
+  // Strict per-module prerequisite order is always respected!
   const queue = [...pendingTopics];
+  const isNextInModule = idx => {
+    const mod = queue[idx].module;
+    for (let j = 0; j < idx; j++) if (queue[j].module === mod) return false;
+    return true;
+  };
+
   for (const d of dates) {
     if (d < flowStart) continue;
     const cfg = SCHEDULE.days[d];
     if (!cfg || cfg.off) continue;
-    const totalSlots = (cfg.deep || 0) + (state.extraSlots[d] || 0);
-    const open = Math.max(0, totalSlots - topicsByDate[d].length);
-    for (let i = 0; i < open && queue.length > 0; i++) {
-      topicsByDate[d].push(queue.shift());
+    for (const w of openWindows[d]) {
+      while (queue.length > 0 && (w[1] - w[0]) >= 60) {
+        const rem = w[1] - w[0];
+        const limit = Math.min(14, queue.length);
+        let pick = -1;
+        for (let i = 0; i < limit; i++) {
+          if ((queue[i].mins || 90) === rem && isNextInModule(i)) { pick = i; break; }
+        }
+        if (pick === -1) {
+          for (let i = 0; i < limit; i++) {
+            const m = queue[i].mins || 90;
+            if (m <= rem && (rem - m === 0 || rem - m >= 90) && isNextInModule(i)) { pick = i; break; }
+          }
+        }
+        if (pick === -1) {
+          for (let i = 0; i < limit; i++) {
+            if ((queue[i].mins || 90) <= rem && isNextInModule(i)) { pick = i; break; }
+          }
+        }
+        if (pick === -1) break;
+        const chosen = queue.splice(pick, 1)[0];
+        const dur = chosen.mins || 90;
+        topicsByDate[d].push({ ...chosen, time: `${fmtClock(w[0])}–${fmtClock(w[0] + dur)}` });
+        w[0] += dur;
+      }
     }
   }
   const overflowTopics = queue;
@@ -598,14 +704,16 @@ function computePlan() {
     if (!doneDate) continue;
     const rec = state.recall[t.id] || { stage: 0, nextDue: null };
     if (rec.stage >= intervals.length) continue;
+    const exDate = moduleExamDate(t.module);
+    const maxRec = addDays(exDate, -1);
 
     let ideal = rec.nextDue;
     if (!ideal) {
       ideal = addDays(doneDate, intervals[rec.stage]);
-      if (ideal > lastDate) ideal = lastDate;
-      ideal = nextRecallDay(ideal);
+      if (ideal > maxRec) ideal = maxRec;
+      ideal = nextRecallDay(ideal, maxRec);
     }
-    activePool.push({ topic: t, stage: rec.stage + 1, ideal });
+    activePool.push({ topic: t, stage: rec.stage + 1, ideal, exDate });
   }
 
   const activeRecallByDate = {};
@@ -615,8 +723,12 @@ function computePlan() {
     if (d < flowStart) continue;
     const cap = SCHEDULE.days[d]?.recall || 0;
     if (cap === 0) continue;
-    const avail = poolCopy.filter(r => r.ideal <= d);
-    avail.sort((a, b) => a.stage - b.stage || a.ideal.localeCompare(b.ideal) || a.topic.id.localeCompare(b.topic.id));
+    const avail = poolCopy.filter(r => r.ideal <= d && d < r.exDate);
+    avail.sort((a, b) => {
+      const urgA = Math.round((parseISO(a.exDate) - parseISO(d)) / 86400000) <= 4 ? 0 : 1;
+      const urgB = Math.round((parseISO(b.exDate) - parseISO(d)) / 86400000) <= 4 ? 0 : 1;
+      return urgA - urgB || a.stage - b.stage || a.exDate.localeCompare(b.exDate) || a.ideal.localeCompare(b.ideal) || a.topic.id.localeCompare(b.topic.id);
+    });
     for (const r of avail.slice(0, cap)) {
       activeRecallByDate[d].push(r);
       poolCopy.splice(poolCopy.indexOf(r), 1);
@@ -635,6 +747,15 @@ function toggleDone(id, e) {
   render();
 }
 
+function toggleLec(key, e) {
+  e.stopPropagation();
+  snapshot();
+  if (state.lecDone[key]) delete state.lecDone[key];
+  else state.lecDone[key] = true;
+  saveState();
+  render();
+}
+
 function pullNextTopic() {
   snapshot();
   state.extraSlots[activeDate] = (state.extraSlots[activeDate] || 0) + 1;
@@ -644,10 +765,11 @@ function pullNextTopic() {
 
 function rateRecall(topicId, outcome) {
   snapshot();
-  const intervals = SCHEDULE.intervals || [2, 6, 14];
+  const intervals = SCHEDULE.intervals || [2, 7, 18];
   const cur = state.recall[topicId] || { stage: 0, nextDue: null };
-  const dates = Object.keys(SCHEDULE.days).sort();
-  const lastDate = dates[dates.length - 1];
+  const topicObj = SCHEDULE.topics.find(t => t.id === topicId);
+  const exDate = topicObj ? moduleExamDate(topicObj.module) : SCHEDULE.examStart;
+  const maxRec = addDays(exDate, -1);
 
   if (outcome === "pass") {
     const nextStage = cur.stage + 1;
@@ -655,15 +777,15 @@ function rateRecall(topicId, outcome) {
     if (nextStage < intervals.length) {
       const gap = intervals[nextStage] - (intervals[cur.stage] || 0);
       const raw = addDays(activeDate, Math.max(2, gap));
-      nextDue = nextRecallDay(raw > lastDate ? lastDate : raw);
+      nextDue = nextRecallDay(raw > maxRec ? maxRec : raw, maxRec);
     }
     state.recall[topicId] = { stage: nextStage, nextDue };
   } else if (outcome === "shaky") {
     const raw = addDays(activeDate, 2);
-    state.recall[topicId] = { stage: cur.stage, nextDue: nextRecallDay(raw > lastDate ? lastDate : raw) };
+    state.recall[topicId] = { stage: cur.stage, nextDue: nextRecallDay(raw > maxRec ? maxRec : raw, maxRec) };
   } else {
     const raw = addDays(activeDate, 1);
-    state.recall[topicId] = { stage: 0, nextDue: nextRecallDay(raw > lastDate ? lastDate : raw) };
+    state.recall[topicId] = { stage: 0, nextDue: nextRecallDay(raw > maxRec ? maxRec : raw, maxRec) };
   }
   saveState();
   render();
@@ -751,7 +873,7 @@ function importBackup(ev) {
       const parsed = JSON.parse(r.result);
       if (parsed && parsed.done) {
         snapshot();
-        state = { extraSlots: {}, notes: {}, recall: {}, ...parsed };
+        state = { extraSlots: {}, notes: {}, recall: {}, lecDone: {}, ...parsed };
         saveState();
         render();
       }
@@ -803,15 +925,15 @@ function renderMiniCal(plan) {
     const isToday = iso === plan.flowStart;
 
     let pip = "";
-    if (isExamStart) {
-      pip = `<span class="cal-pip" style="background:var(--blank)"></span>`;
-    } else if (inPlan) {
+    if (inPlan) {
       const fixed = plan.fixedByDate[iso] || [];
       const topics = plan.topicsByDate[iso] || [];
+      const hasExam = fixed.some(x => x.type === "exam");
       const hasDeadline = fixed.some(x => x.type === "deadline");
       const allItems = [...fixed, ...topics];
       const allDone = allItems.length > 0 && allItems.every(x => state.done[x.id]);
-      if (hasDeadline) pip = `<span class="cal-pip" style="background:var(--shaky)"></span>`;
+      if (hasExam) pip = `<span class="cal-pip" style="background:var(--blank)"></span>`;
+      else if (hasDeadline) pip = `<span class="cal-pip" style="background:var(--shaky)"></span>`;
       else if (allDone) pip = `<span class="cal-pip" style="background:var(--pass)"></span>`;
     }
 
@@ -833,20 +955,15 @@ function renderMiniCal(plan) {
 
 function renderKeyDates(plan) {
   const items = [];
-  let firstMockDate = null;
-
   for (const d of plan.dates) {
     for (const f of (SCHEDULE.days[d].fixed || [])) {
       if (f.type === "deadline") {
         items.push({ date: d, label: f.title.replace(/^Submit\s+/i, ""), done: Boolean(state.done[f.id]), color: "var(--shaky)" });
+      } else if (f.type === "exam") {
+        items.push({ date: d, label: `${f.module} Exam (14:30)`, done: Boolean(state.done[f.id]), color: "var(--blank)" });
       }
-      if (f.type === "mock" && !firstMockDate) firstMockDate = d;
     }
   }
-  if (firstMockDate) {
-    items.push({ date: firstMockDate, label: "Mock Exam Week", done: false, color: "var(--muted)" });
-  }
-  items.push({ date: SCHEDULE.examStart, label: "Exams Start", done: false, color: "var(--blank)", nonClickable: !SCHEDULE.days[SCHEDULE.examStart] });
 
   let html = `<div class="sec-head"><span>Key Dates</span></div><div class="milestones">`;
   for (const it of items) {
@@ -871,10 +988,18 @@ function renderRow(item, timeSlot) {
   const isTiming = timer.id === item.id;
 
   const metaParts = [item.module];
-  if (item.type === "deep") metaParts.push("40m lecture · 20m recall · 60m practice");
+  if (item.type === "deep") {
+    const lecs = item.lectures || [];
+    const lecsDone = lecs.filter((_, i) => state.lecDone[`${item.id}::${i}`]).length;
+    const split = item.mins === 60 ? "20m slides · 15m recall · 25m practice"
+                : item.mins === 120 ? "40m lecture · 20m recall · 60m practice"
+                : "30m lecture · 15m recall · 45m practice";
+    metaParts.push(lecs.length ? `${lecsDone}/${lecs.length} lectures · ${split}` : split);
+  }
   else if (item.type === "cw") metaParts.push("Assignment");
   else if (item.type === "mock") metaParts.push("Timed mock + review");
   else if (item.type === "deadline") metaParts.push("Submission");
+  else if (item.type === "exam") metaParts.push("Official Exam · 2h");
   else metaParts.push("Practice drill");
 
   const carryTag = item.carried ? ` · <span class="carry">Carried over from ${fmtShort(item.originDate)}</span>` : "";
@@ -888,18 +1013,31 @@ function renderRow(item, timeSlot) {
           <div class="row-title">${item.title}</div>
           <div class="row-meta">${metaParts.join(" · ")}${carryTag}</div>
         </div>
-        <span class="row-time">${timeSlot || item.time || ""}</span>
+        <span class="row-time ${item.type === "deadline" ? "is-deadline" : item.type === "exam" ? "is-exam" : ""}">${timeSlot || item.time || ""}</span>
       </div>
       <div class="row-detail">
+        ${(item.lectures && item.lectures.length) ? `<div class="lec-list">${item.lectures.map((lec, i) => {
+          const k = `${item.id}::${i}`;
+          const ldone = Boolean(state.lecDone[k]);
+          return `<button class="lec-item ${ldone ? "done" : ""}" onclick="toggleLec('${k}', event)"><span class="lec-mark">${ldone ? "✓" : "○"}</span><span>${lec}</span></button>`;
+        }).join("")}</div>` : ""}
         <div class="task-text">${item.task}</div>
         <textarea class="notes" placeholder="Closed-book recall questions, mistakes, or gaps..." oninput="updateNote('${item.id}', this.value)">${noteVal}</textarea>
         <div class="inline-tools">
           ${isTiming
             ? `<strong id="timer-${item.id}" style="color:var(--ink)">${formatTimer(timer.remaining)}</strong> <button class="text-link" onclick="stopTimer(event)">Stop</button>`
             : item.type === "deep"
-              ? `<button class="text-link" onclick="startTimer('${item.id}', 40, event)">40m Lecture</button>
-                 <button class="text-link" onclick="startTimer('${item.id}', 20, event)">20m Recall</button>
-                 <button class="text-link" onclick="startTimer('${item.id}', 60, event)">60m Practice</button>`
+              ? (item.mins === 60
+                  ? `<button class="text-link" onclick="startTimer('${item.id}', 20, event)">20m Slides</button>
+                     <button class="text-link" onclick="startTimer('${item.id}', 15, event)">15m Recall</button>
+                     <button class="text-link" onclick="startTimer('${item.id}', 25, event)">25m Practice</button>`
+                  : item.mins === 120
+                    ? `<button class="text-link" onclick="startTimer('${item.id}', 40, event)">40m Lecture</button>
+                       <button class="text-link" onclick="startTimer('${item.id}', 20, event)">20m Recall</button>
+                       <button class="text-link" onclick="startTimer('${item.id}', 60, event)">60m Practice</button>`
+                    : `<button class="text-link" onclick="startTimer('${item.id}', 30, event)">30m Lecture</button>
+                       <button class="text-link" onclick="startTimer('${item.id}', 15, event)">15m Recall</button>
+                       <button class="text-link" onclick="startTimer('${item.id}', 45, event)">45m Practice</button>`)
               : item.type === "mock"
                 ? `<button class="text-link" onclick="startTimer('${item.id}', 120, event)">120m Exam</button>
                    <button class="text-link" onclick="startTimer('${item.id}', 60, event)">60m Review</button>`
@@ -919,8 +1057,18 @@ function render() {
   }
 
   const plan = computePlan();
-  const diff = Math.ceil((parseISO(SCHEDULE.examStart) - parseISO(todayISO())) / 86400000);
-  document.getElementById("countdown").textContent = diff > 0 ? `${diff}d to exams` : "Exam period";
+  const tNow = todayISO();
+  const upcomingExams = Object.entries(SCHEDULE.modules)
+    .map(([code, m]) => ({ code, examDate: m.examDate }))
+    .filter(x => x.examDate && x.examDate >= tNow)
+    .sort((a, b) => a.examDate.localeCompare(b.examDate));
+  if (upcomingExams.length > 0) {
+    const nextEx = upcomingExams[0];
+    const diff = Math.ceil((parseISO(nextEx.examDate) - parseISO(tNow)) / 86400000);
+    document.getElementById("countdown").textContent = diff === 0 ? `${nextEx.code} exam today` : `${diff}d to ${nextEx.code}`;
+  } else {
+    document.getElementById("countdown").textContent = "Exams complete";
+  }
   document.getElementById("today-btn").style.display = activeDate !== plan.flowStart ? "inline-block" : "none";
 
   const doneTopics = SCHEDULE.topics.filter(t => state.done[t.id]).length;
@@ -933,21 +1081,21 @@ function render() {
   renderKeyDates(plan);
 
   // 2. Center Main Pane
-  const cfg = SCHEDULE.days[activeDate] || { off: true, deep: 0, recall: 0, slots: [], fixed: [] };
+  const cfg = SCHEDULE.days[activeDate] || { off: true, studyWindows: [], recall: 0, recallWindow: "", windows: "", fixed: [] };
   const topics = plan.topicsByDate[activeDate] || [];
   const fixed = plan.fixedByDate[activeDate] || [];
-  const assignments = fixed.filter(x => x.type === "cw" || x.type === "deadline");
-  const otherFixed = fixed.filter(x => x.type !== "cw" && x.type !== "deadline");
   const recalls = plan.activeRecallByDate[activeDate] || [];
 
+  // Unified chronological schedule (deadlines/carry-overs first, then strictly by clock start time)
+  const timeline = [...topics, ...fixed].sort((a, b) => startSortKey(a) - startSortKey(b));
+
   const subParts = [];
-  if (cfg.off) subParts.push(cfg.note || "Rest day");
+  if (cfg.off) subParts.push(cfg.windows || "Rest day");
   else {
-    if (topics.length) subParts.push(`${topics.length} topic${topics.length === 1 ? "" : "s"}`);
-    if (assignments.length) subParts.push(`${assignments.length} assignment${assignments.length === 1 ? "" : "s"}`);
-    if (otherFixed.length) subParts.push(`${otherFixed.length} exam/drill`);
-    if (recalls.length) subParts.push(`${recalls.length}×15m recall`);
-    if (cfg.note) subParts.push(cfg.note);
+    if (cfg.windows) subParts.push(cfg.windows);
+    const totalMins = timeline.reduce((s, it) => s + (it.mins || 0), 0);
+    if (totalMins) subParts.push(`${(totalMins / 60).toFixed(1).replace(/\.0$/, "")}h scheduled`);
+    if (cfg.recallWindow) subParts.push(`Recall ${cfg.recallWindow}`);
   }
 
   document.getElementById("main-head").innerHTML = `
@@ -963,41 +1111,35 @@ function render() {
   let mainHtml = "";
   if (plan.overflowTopics.length > 0) {
     const n = plan.overflowTopics.length;
-    mainHtml += `<div class="notice">${n} topic${n === 1 ? "" : "s"} currently exceed remaining slots before mock week. Pull an extra topic on a light day or increase a <code>deep</code> count in <code>schedule.js</code>.</div>`;
+    mainHtml += `<div class="notice">${n} topic${n === 1 ? "" : "s"} currently exceed remaining windows before mocks. Add an extra block on a light day or extend <code>studyWindows</code> in <code>schedule.js</code>.</div>`;
   }
 
-  if (cfg.off && topics.length === 0 && fixed.length === 0) {
+  if (cfg.off && timeline.length === 0) {
     mainHtml += `<div class="list"><div class="empty">Rest day. Nothing scheduled.</div></div>`;
   } else {
-    if (assignments.length > 0) {
-      mainHtml += `<section><div class="sec-head"><span>Assignments</span></div><div class="list">`;
-      for (const a of assignments) mainHtml += renderRow(a, a.time);
-      mainHtml += `</div></section>`;
-    }
-
     const remainingUnfinished = SCHEDULE.topics.filter(t => !state.done[t.id]).length;
     const canPull = !cfg.off && activeDate >= plan.flowStart && remainingUnfinished > topics.filter(t => !state.done[t.id]).length;
 
-    mainHtml += `<section><div class="sec-head"><span>Revision</span><span>${topics.length + otherFixed.length ? "Click a row for task & notes" : ""}</span></div><div class="list">`;
-    if (topics.length === 0 && otherFixed.length === 0) {
-      mainHtml += `<div class="empty">No deep blocks scheduled today.</div>`;
+    mainHtml += `<section><div class="sec-head"><span>Schedule</span><span>${timeline.length ? "Click any row for lectures, task & timer" : ""}</span></div><div class="list">`;
+    if (timeline.length === 0) {
+      mainHtml += `<div class="empty">${cfg.recall ? `Recall bursts only today (${cfg.recallWindow}).` : "Nothing scheduled today."}</div>`;
     } else {
-      topics.forEach((t, i) => { mainHtml += renderRow(t, (cfg.slots && cfg.slots[i]) || "2h block"); });
-      otherFixed.forEach(item => { mainHtml += renderRow(item, item.time); });
+      timeline.forEach(item => { mainHtml += renderRow(item, item.time); });
     }
     if (canPull) {
-      mainHtml += `<div class="row-foot"><span>Ahead of schedule?</span><button class="text-link" onclick="pullNextTopic()">+ Pull next topic into today</button></div>`;
+      mainHtml += `<div class="row-foot"><span>Ahead of schedule?</span><button class="text-link" onclick="pullNextTopic()">+ Add 1.5h extra study today</button></div>`;
     }
     mainHtml += `</div></section>`;
   }
   document.getElementById("main-body").innerHTML = mainHtml;
 
   // 3. Right Side Pane (Recall Queue + Module Progress)
-  let sideHtml = `<div><div class="sec-head"><span>Recall (15m each)</span><span>${recalls.length}/${cfg.recall || 0} slots</span></div><div class="list">`;
+  const recSlotLabel = cfg.recallWindow ? `${cfg.recallWindow} · ${recalls.length}/${cfg.recall || 0}` : `${recalls.length}/${cfg.recall || 0} slots`;
+  let sideHtml = `<div><div class="sec-head"><span>Recall (15m)</span><span>${recSlotLabel}</span></div><div class="list">`;
   if (recalls.length === 0) {
     const anyDone = SCHEDULE.topics.some(t => state.done[t.id]);
     const msg = !anyDone
-      ? "Bursts appear automatically 2, 6, and 14 days after you check off a topic."
+      ? "Bursts appear automatically 2, 7, and 18 days before each module's exam after you check off a topic."
       : (cfg.recall || 0) === 0
         ? "No recall slot scheduled today."
         : "No recalls due today.";
@@ -1011,7 +1153,7 @@ function render() {
           <div class="recall-top">
             <span class="dot" style="background:${mod.color}"></span>
             <span class="recall-title">${r.topic.title}</span>
-            <span class="stage-tag">R${r.stage}/3</span>
+            <span class="stage-tag">R${r.stage}/${SCHEDULE.intervals.length}</span>
           </div>
           <div class="recall-bottom">
             <span style="font-size:12px;color:var(--muted)">${r.topic.module} · ${
@@ -1039,7 +1181,7 @@ function render() {
       <div class="mod-row">
         <div class="mod-top">
           <span class="mod-name"><span class="dot" style="background:${meta.color}"></span>${code} · ${meta.name}</span>
-          <span class="mod-stat">${modDone}/${modTopics.length}</span>
+          <span class="mod-stat">${modDone}/${modTopics.length}${meta.examDate ? ` · ${fmtShort(meta.examDate)}` : ""}</span>
         </div>
         <div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:${meta.color}"></div></div>
       </div>`;
